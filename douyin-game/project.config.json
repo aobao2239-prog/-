@@ -1,0 +1,9 @@
+{
+  "appid": "在抖音开放平台申请后替换这里",
+  "projectname": "shuanggui-xingxie",
+  "compileType": "game",
+  "setting": {
+    "es6": true,
+    "minified": true
+  }
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>双轨星屑 · 本地预览</title>
+<style>
+  html,body{margin:0;height:100%;background:#0a0d1a;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// 在浏览器里模拟抖音小游戏的 tt 接口，方便不打开开发者工具也能试玩。
+(function () {
+  const c = document.getElementById('c');
+  const base = '../douyin-game/';
+  const noop = () => {};
+  window.tt = {
+    getSystemInfoSync: () => ({ windowWidth: innerWidth, windowHeight: innerHeight, pixelRatio: devicePixelRatio || 1, safeArea: { top: 20 } }),
+    createCanvas: () => c,
+    getStorageSync: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+    setStorageSync: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+    createInnerAudioContext: () => {
+      const el = new Audio();
+      return {
+        set src(v) { el.src = base + v; },
+        set volume(v) { el.volume = v; },
+        play() { el.currentTime = 0; el.play().catch(noop); },
+        stop() { el.pause(); }
+      };
+    },
+    onTouchStart: fn => c.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const t = { clientX: e.clientX, clientY: e.clientY };
+      fn({ touches: [t], changedTouches: [t] });
+    }),
+    showToast: o => console.log('[toast]', o.title),
+    vibrateShort: noop, showShareMenu: noop, onShow: noop, onHide: noop
+  };
+  // 电脑上按空格等于点屏幕中间
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space') return;
+    e.preventDefault();
+    c.dispatchEvent(new PointerEvent('pointerdown', { clientX: innerWidth / 2, clientY: innerHeight / 2 }));
+  });
+})();
+</script>
+<script src="../douyin-game/game.js"></script>
+</body>
+</html>
