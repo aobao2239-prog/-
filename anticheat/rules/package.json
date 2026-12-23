@@ -1,0 +1,8 @@
+{
+  "name": "rules",
+  "private": true,
+  "version": "0.1.0",
+  "main": "world.js",
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=18" }
+}
