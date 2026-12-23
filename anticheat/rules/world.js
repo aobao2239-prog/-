@@ -2,28 +2,19 @@
 // 服务器权威的对战规则。客户端只能上报操作，位置、射速、弹药、命中、伤害全在这里算。
 // 平面（俯视）模型：单位为米，yaw 为弧度。
 
+const { rayBox, region, hidden } = require('./visibility');
+
 const DEFAULTS = {
   tickRate: 60,          // 服务器每秒步数；客户端每步发一条操作
   speed: 5,              // 米/秒
   radius: 0.4,           // 玩家半径
   maxBurst: 12,          // 网络抖动后最多一次补跑多少步（200 毫秒）
   maxRewind: 12,         // 延迟补偿最多回溯多少步（200 毫秒）
+  lookahead: 12,         // 提前多少步发送即将露头的敌人（200 毫秒）
   reportSlack: 300,      // 操作数累计超出真实时间多少步才上报（5 秒）
   weapon: { damage: 25, cooldown: 6, magazine: 30, reload: 120, range: 100 }, // 时间单位：步
 };
 const FIELDS = new Set(['move', 'yaw', 'fire', 'reload', 'view']);
-
-/** 射线到矩形的距离；不相交返回 Infinity。 */
-function rayBox(ox, oy, dx, dy, b) {
-  let near = 0, far = Infinity;
-  for (const [o, d, lo, hi] of [[ox, dx, b.x1, b.x2], [oy, dy, b.y1, b.y2]]) {
-    if (d === 0) { if (o < lo || o > hi) return Infinity; continue; }
-    const a = (lo - o) / d, c = (hi - o) / d;
-    near = Math.max(near, Math.min(a, c));
-    far = Math.min(far, Math.max(a, c));
-  }
-  return near <= far ? near : Infinity;
-}
 
 /** 射线到圆的距离；不相交返回 Infinity。 */
 function rayCircle(ox, oy, dx, dy, cx, cy, r) {
@@ -93,6 +84,35 @@ class World {
     this.#move(p, data.move);
     this.#shoot(p, data);
     return true;
+  }
+
+  /**
+   * 发给某个玩家的画面数据。绝不要把 players 里的其他内容直接发出去。
+   * 敌人只含 id、位置和朝向；自己阵亡后不再收到敌人信息，免得给队友报点。
+   */
+  snapshot(id) {
+    const p = this.players.get(id);
+    if (!p) return null;
+    const enemies = [];
+    if (p.hp > 0) {
+      const { eye } = this.#regions(p);
+      for (const q of this.players.values()) {
+        if (q === p || q.hp <= 0 || hidden(eye, this.#regions(q).body, this.walls)) continue;
+        enemies.push({ id: q.id, x: q.x, y: q.y, yaw: q.yaw });
+      }
+    }
+    return { tick: this.tickNo, enemies,
+             self: { x: p.x, y: p.y, hp: p.hp, ammo: p.ammo, reloading: p.reloadAt !== null } };
+  }
+
+  /** 位置没变就复用上次结果。 */
+  #regions(p) {
+    if (p.regions?.x !== p.x || p.regions?.y !== p.y) {
+      const reach = (this.speed / this.tickRate) * this.lookahead;
+      const make = (grow) => region(p.x, p.y, reach, this.radius, grow, this.walls, this.bounds);
+      p.regions = { x: p.x, y: p.y, eye: make(0), body: make(this.radius) };
+    }
+    return p.regions;
   }
 
   #valid(d) {
